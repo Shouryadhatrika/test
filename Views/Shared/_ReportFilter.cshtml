@@ -1,0 +1,38 @@
+@* _ReportFilter.cshtml — shared filter bar for all report pages *@
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Zone</label>
+                <select id="rfZone" class="form-select form-select-sm" onchange="rfZoneChange()">
+                    <option value="">All Zones</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Police Station</label>
+                <select id="rfPS" class="form-select form-select-sm" onchange="rfPSChange()">
+                    <option value="">All PS</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Vehicle <span class="text-danger">*</span></label>
+                <select id="rfVehicle" class="form-select form-select-sm">
+                    <option value="">Select Vehicle</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">From</label>
+                <input type="text" id="rfFrom" class="form-control form-control-sm" placeholder="From datetime">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">To</label>
+                <input type="text" id="rfTo" class="form-control form-control-sm" placeholder="To datetime">
+            </div>
+            <div class="col-md-1 text-end">
+                <button class="btn btn-primary btn-sm w-100" id="rfSearchBtn" onclick="runReport()">
+                    <i class="ri-search-line"></i> Go
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

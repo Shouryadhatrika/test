@@ -1,0 +1,106 @@
+@{ViewData["Title"] = "Performance Report";}
+
+<div class="row"><div class="col-12">
+    <div class="page-title-box d-flex align-items-center justify-content-between">
+        <h4 class="mb-0">Performance Report</h4>
+        <nav aria-label="breadcrumb"><ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="/">Home</a></li>
+            <li class="breadcrumb-item active">Performance Report</li>
+        </ol></nav>
+    </div>
+</div></div>
+
+@await Html.PartialAsync("_ReportFilter")
+
+<div class="row" id="perfCards" style="display:none;">
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div class="text-muted" style="font-size:12px;">MAX SPEED</div>
+                <div class="fw-bold fs-3 text-danger" id="pcMaxSpeed">-</div>
+                <div class="text-muted" style="font-size:11px;">km/h</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div class="text-muted" style="font-size:12px;">AVG SPEED</div>
+                <div class="fw-bold fs-3 text-primary" id="pcAvgSpeed">-</div>
+                <div class="text-muted" style="font-size:11px;">km/h</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div class="text-muted" style="font-size:12px;">OVERSPEED EVENTS</div>
+                <div class="fw-bold fs-3 text-warning" id="pcOverspeed">-</div>
+                <div class="text-muted" style="font-size:11px;">occurrences</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div class="text-muted" style="font-size:12px;">HOURS TRACKED</div>
+                <div class="fw-bold fs-3 text-success" id="pcHours">-</div>
+                <div class="text-muted" style="font-size:11px;">hours</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card" id="perfChartCard" style="display:none;">
+    <div class="card-header"><h5 class="card-title mb-0">Performance Summary</h5></div>
+    <div class="card-body">
+        <div id="perfChart" style="height:300px;"></div>
+    </div>
+</div>
+
+@section Styles {
+    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/apexcharts@3.41.0/dist/apexcharts.css" rel="stylesheet">
+}
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.41.0/dist/apexcharts.min.js"></script>
+    <script src="/js/report-common.js"></script>
+    <script>
+    async function runReport() {
+        const v = document.getElementById('rfVehicle').value;
+        const f = document.getElementById('rfFrom').value;
+        const t = document.getElementById('rfTo').value;
+        if (!v||!f||!t) { alert('Select vehicle and date range'); return; }
+
+        showLoader(true);
+        const res  = await API(`/api/reports/performance?vehicle_id=${v}&from=${encodeURIComponent(f)}&to=${encodeURIComponent(t)}`);
+        const json = await res.json();
+        showLoader(false);
+
+        const d = json.data;
+        if (!d) { alert('No data found'); return; }
+
+        document.getElementById('pcMaxSpeed').textContent  = d.maxSpeed  || 0;
+        document.getElementById('pcAvgSpeed').textContent  = d.avgSpeed  || 0;
+        document.getElementById('pcOverspeed').textContent = d.overspeedEvents || 0;
+        document.getElementById('pcHours').textContent     = d.hoursTracked   || 0;
+
+        document.getElementById('perfCards').style.display    = '';
+        document.getElementById('perfChartCard').style.display = '';
+
+        document.getElementById('perfChart').innerHTML = '';
+        new ApexCharts(document.getElementById('perfChart'), {
+            series: [{
+                name: 'Value',
+                data: [d.maxSpeed||0, d.avgSpeed||0, d.overspeedEvents||0, d.hoursTracked||0]
+            }],
+            chart: { type: 'bar', height: 300 },
+            plotOptions: { bar: { borderRadius: 6, horizontal: false } },
+            xaxis: { categories: ['Max Speed (km/h)', 'Avg Speed (km/h)', 'Overspeed Events', 'Hours Tracked'] },
+            colors: ['#29abe2'],
+            dataLabels: { enabled: true }
+        }).render();
+    }
+    </script>
+}

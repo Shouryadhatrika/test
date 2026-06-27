@@ -1,0 +1,161 @@
+@{
+    Layout = null;
+    ViewData["Title"] = "Login";
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyderabad Traffic Police - GPS Tracking</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { margin: 0; overflow: hidden; }
+        .login-bg {
+            background: linear-gradient(135deg, #29abe2 0%, #1a7ab5 100%);
+            min-height: 100vh;
+        }
+        .login-card {
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+        }
+        .btn-primary {
+            background-color: #29abe2;
+            border-color: #29abe2;
+        }
+        .btn-primary:hover { background-color: #1a7ab5; border-color: #1a7ab5; }
+        .form-control:focus { border-color: #29abe2; box-shadow: 0 0 0 0.2rem rgba(41,171,226,.25); }
+        .spinner-overlay {
+            display:none; position:fixed; inset:0;
+            background:rgba(255,255,255,.6); z-index:9999;
+            align-items:center; justify-content:center;
+        }
+    </style>
+</head>
+<body>
+<div class="spinner-overlay" id="spinnerOverlay">
+    <div class="spinner-border text-primary" role="status"></div>
+</div>
+<div class="container-fluid vh-100 p-0">
+    <div class="row h-100 m-0">
+        <!-- Left panel — police image / branding -->
+        <div class="col-md-8 d-none d-md-flex align-items-center justify-content-center login-bg">
+            <div class="text-center text-white">
+                <img src="/images/traffic.png" alt="Traffic Police"
+                     class="img-fluid mb-4" style="max-height:400px;"
+                     onerror="this.style.display='none'">
+                <h2 class="fw-bold">Hyderabad Traffic Police</h2>
+                <p class="fs-5 opacity-75">GPS Vehicle Tracking System</p>
+            </div>
+        </div>
+
+        <!-- Right panel — login form -->
+        <div class="col-md-4 d-flex align-items-center justify-content-center bg-white">
+            <div style="width:90%;max-width:400px;">
+                <div class="card login-card">
+                    <div class="card-body p-4">
+                        <div class="text-center mb-4">
+                            <img src="/images/tstraffic_horizantal.jpeg"
+                                 style="height:60px;object-fit:contain;"
+                                 onerror="this.style.display='none';document.getElementById('loginLogoText').style.display='block'">
+                            <h4 id="loginLogoText" style="display:none;color:#29abe2;font-weight:700;">GPS Tracking</h4>
+                        </div>
+
+                        <div id="errorAlert" class="alert alert-danger d-none"></div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-medium" for="username">
+                                Username <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" class="form-control" id="username"
+                                   placeholder="Enter username" autocomplete="username">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-medium" for="password">
+                                Password <span class="text-danger">*</span>
+                            </label>
+                            <div class="position-relative">
+                                <input type="password" class="form-control pe-5" id="password"
+                                       placeholder="Enter password" autocomplete="current-password">
+                                <button type="button" id="togglePassword"
+                                        class="position-absolute end-0 top-50 translate-middle-y border-0 bg-transparent p-0 px-3 text-muted">
+                                    <i class="bi bi-eye-slash" id="eyeIcon"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary w-100 fw-medium mt-2" id="loginBtn" type="button">
+                            Sign In
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // Toggle password visibility
+    document.getElementById('togglePassword').addEventListener('click', function () {
+        const pwd  = document.getElementById('password');
+        const icon = document.getElementById('eyeIcon');
+        if (pwd.type === 'password') {
+            pwd.type = 'text';
+            icon.className = 'bi bi-eye';
+        } else {
+            pwd.type = 'password';
+            icon.className = 'bi bi-eye-slash';
+        }
+    });
+
+    // Login
+    document.getElementById('loginBtn').addEventListener('click', doLogin);
+    document.getElementById('password').addEventListener('keydown', e => {
+        if (e.key === 'Enter') doLogin();
+    });
+
+    async function doLogin() {
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+        const errorDiv = document.getElementById('errorAlert');
+
+        if (!username || !password) {
+            errorDiv.textContent = 'Please enter username and password.';
+            errorDiv.classList.remove('d-none');
+            return;
+        }
+
+        document.getElementById('spinnerOverlay').style.display = 'flex';
+        errorDiv.classList.add('d-none');
+
+        try {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                localStorage.setItem('jwt', data.token);
+                localStorage.setItem('username', data.user.username);
+                localStorage.setItem('role', data.user.role);
+                window.location.href = '/';
+            } else {
+                errorDiv.textContent = data.message || 'Invalid credentials.';
+                errorDiv.classList.remove('d-none');
+            }
+        } catch (e) {
+            errorDiv.textContent = 'Server error. Please try again.';
+            errorDiv.classList.remove('d-none');
+        } finally {
+            document.getElementById('spinnerOverlay').style.display = 'none';
+        }
+    }
+</script>
+</body>
+</html>

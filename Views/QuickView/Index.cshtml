@@ -1,0 +1,152 @@
+@{
+    ViewData["Title"] = "Quick View";
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">Quick View — Fleet Status</h5>
+                <div class="d-flex gap-2">
+                    <select id="qvZone" class="form-select form-select-sm" style="width:200px;" onchange="onZoneChange()">
+                        <option value="">All Zones</option>
+                    </select>
+                    <select id="qvPS" class="form-select form-select-sm" style="width:220px;" onchange="loadTable()">
+                        <option value="">All Police Stations</option>
+                    </select>
+                    <button class="btn btn-sm btn-primary" onclick="loadTable()">
+                        <i class="ri-refresh-line"></i> Refresh
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <table id="quickTable" class="table table-hover table-bordered table-striped text-center w-100">
+                    <thead class="table-secondary">
+                        <tr>
+                            <th>S.No</th>
+                            <th>Vehicle No</th>
+                            <th>Zone</th>
+                            <th>PS Name</th>
+                            <th>Status</th>
+                            <th>Speed (km/h)</th>
+                            <th>Ignition</th>
+                            <th>Last Location</th>
+                            <th>Last Updated</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="quickTableBody">
+                        <tr><td colspan="10" class="text-muted">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.bootstrap5.min.css" rel="stylesheet">
+}
+
+@section Scripts {
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.bootstrap5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.print.min.js"></script>
+
+    <script>
+    const TOKEN = localStorage.getItem('jwt');
+    const API   = url => fetch(url, { headers: { 'Authorization': 'Bearer ' + TOKEN } });
+
+    let dt;
+    const STATUS_BADGE = {
+        Running:  'success',
+        Idle:     'warning',
+        Stop:     'danger',
+        NoSignal: 'secondary'
+    };
+
+    async function initZones() {
+        const res  = await API('/api/zones');
+        const json = await res.json();
+        const sel  = document.getElementById('qvZone');
+        (json.data || []).forEach(z => {
+            sel.innerHTML += `<option value="${z.id}">${z.zone_name}</option>`;
+        });
+    }
+
+    async function onZoneChange() {
+        const zoneId = document.getElementById('qvZone').value;
+        const sel    = document.getElementById('qvPS');
+        sel.innerHTML = '<option value="">All Police Stations</option>';
+        if (!zoneId) { loadTable(); return; }
+        const res  = await API(`/api/police-stations?zone_id=${zoneId}`);
+        const json = await res.json();
+        (json.data || []).forEach(ps => {
+            sel.innerHTML += `<option value="${ps.id}">${ps.ps_name}</option>`;
+        });
+        loadTable();
+    }
+
+    async function loadTable() {
+        const zoneId = document.getElementById('qvZone').value;
+        const psId   = document.getElementById('qvPS').value;
+        let url = '/api/vehicles?';
+        if (zoneId) url += `zone_id=${zoneId}&`;
+        if (psId)   url += `ps_id=${psId}&`;
+
+        const res  = await API(url);
+        const json = await res.json();
+        const data = json.data || [];
+
+        const tbody = document.getElementById('quickTableBody');
+        tbody.innerHTML = data.map((v, i) => `
+            <tr>
+                <td>${i + 1}</td>
+                <td><strong>${v.vehicle_no}</strong></td>
+                <td>${v.zone_name || '-'}</td>
+                <td>${v.ps_name || '-'}</td>
+                <td><span class="badge bg-${STATUS_BADGE[v.status] || 'secondary'}">${v.status}</span></td>
+                <td>${v.speed ? v.speed.toFixed(1) : '0.0'}</td>
+                <td>
+                    <span class="badge bg-${v.ignition ? 'success' : 'danger'}">
+                        ${v.ignition ? 'ON' : 'OFF'}
+                    </span>
+                </td>
+                <td style="font-size:11px;">${v.latitude ? v.latitude.toFixed(5) + ', ' + v.longitude.toFixed(5) : '-'}</td>
+                <td style="font-size:11px;">${v.updated_at ? new Date(v.updated_at).toLocaleString('en-IN') : '-'}</td>
+                <td>
+                    <a href="/Maps/LiveTracking?id=${v.id}" class="btn btn-xs btn-outline-primary" style="font-size:11px;padding:2px 8px;">
+                        <i class="ri-map-pin-line"></i> Track
+                    </a>
+                </td>
+            </tr>`).join('');
+
+        if (dt) { dt.destroy(); }
+        dt = $('#quickTable').DataTable({
+            pageLength: 25,
+            order: [[4, 'asc']],
+            dom: 'Bfrtip',
+            buttons: [
+                { extend: 'excel', className: 'btn btn-success btn-sm', text: '<i class="ri-file-excel-line"></i> Excel' },
+                { extend: 'pdf',   className: 'btn btn-danger btn-sm',  text: '<i class="ri-file-pdf-line"></i> PDF' },
+                { extend: 'print', className: 'btn btn-secondary btn-sm', text: '<i class="ri-printer-line"></i> Print' }
+            ]
+        });
+    }
+
+    // SignalR live update badge
+    const conn = new signalR.HubConnectionBuilder()
+        .withUrl('/trackinghub').withAutomaticReconnect().build();
+    conn.on('LocationUpdate', () => loadTable());
+    conn.start().catch(console.error);
+
+    initZones();
+    loadTable();
+    </script>
+}

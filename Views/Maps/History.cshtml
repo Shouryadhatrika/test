@@ -1,0 +1,204 @@
+@{
+    ViewData["Title"] = "History Tracking";
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>History Tracking</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
+    <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet">
+    <link href="/css/app.css" rel="stylesheet">
+    <style>
+        body,html{margin:0;padding:0;height:100%;overflow:hidden;}
+        #map{position:absolute;top:0;bottom:0;left:330px;width:calc(100% - 330px);z-index:1;}
+        #sidebar{position:absolute;top:0;left:0;width:330px;height:100%;background:#fff;z-index:10;border-right:2px solid #eee;display:flex;flex-direction:column;}
+        .sidebar-section{padding:10px;border-bottom:1px solid #eee;}
+        #playbackBar{position:absolute;bottom:20px;left:350px;right:20px;background:rgba(255,255,255,.95);border-radius:12px;padding:12px 20px;z-index:10;box-shadow:0 4px 20px rgba(0,0,0,.15);}
+        .playback-controls{display:flex;align-items:center;gap:10px;}
+        #progressSlider{flex:1;height:6px;border-radius:3px;cursor:pointer;}
+    </style>
+</head>
+<body>
+<div id="sidebar">
+    <div class="sidebar-section">
+        <div class="d-flex align-items-center justify-content-between">
+            <a href="/Maps/LiveStatus" class="btn btn-sm btn-outline-secondary">
+                <i class="ri-arrow-left-line"></i> Back
+            </a>
+            <strong style="color:#29abe2;">History Tracking</strong>
+        </div>
+    </div>
+    <div style="overflow-y:auto;flex:1;">
+        <div class="sidebar-section">
+            <h6 class="text-muted mb-2" style="font-size:11px;text-transform:uppercase;">Search</h6>
+            <select id="hVehicle" class="form-select form-select-sm mb-2">
+                <option value="">Select Vehicle</option>
+            </select>
+            <label class="form-label" style="font-size:11px;font-weight:600;">From</label>
+            <input type="text" id="fromDt" class="form-control form-control-sm mb-2">
+            <label class="form-label" style="font-size:11px;font-weight:600;">To</label>
+            <input type="text" id="toDt" class="form-control form-control-sm mb-2">
+            <button class="btn btn-primary btn-sm w-100" onclick="loadHistory()">
+                <i class="ri-search-line"></i> Get History
+            </button>
+        </div>
+        <div class="sidebar-section" id="infoPanel" style="display:none;">
+            <h6 class="text-muted mb-2" style="font-size:11px;text-transform:uppercase;">Trip Info</h6>
+            <table class="table table-sm table-borderless mb-0" style="font-size:12px;">
+                <tr><td class="text-muted">Points</td><td id="tripPoints" class="fw-bold">-</td></tr>
+                <tr><td class="text-muted">Max Speed</td><td id="tripMaxSpeed" class="fw-bold">-</td></tr>
+                <tr><td class="text-muted">Current</td><td id="tripCurrentPoint" class="fw-bold">-</td></tr>
+                <tr><td class="text-muted">Time</td><td id="tripCurrentTime" class="fw-bold" style="font-size:11px;">-</td></tr>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="map"></div>
+
+<div id="playbackBar" style="display:none;">
+    <div class="playback-controls">
+        <button class="btn btn-sm btn-primary" onclick="playHistory()" id="btnPlay">
+            <i class="ri-play-fill"></i>
+        </button>
+        <button class="btn btn-sm btn-secondary" onclick="pauseHistory()">
+            <i class="ri-pause-fill"></i>
+        </button>
+        <button class="btn btn-sm btn-secondary" onclick="stopHistory()">
+            <i class="ri-stop-fill"></i>
+        </button>
+        <input type="range" id="progressSlider" min="0" value="0" step="1" oninput="seekTo(this.value)" style="flex:1;">
+        <select id="playSpeed" class="form-select form-select-sm" style="width:75px;">
+            <option value="200">1x</option>
+            <option value="100">2x</option>
+            <option value="50">5x</option>
+            <option value="20">10x</option>
+        </select>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script>
+const TOKEN = localStorage.getItem('jwt');
+const API   = url => fetch(url, { headers: { 'Authorization': 'Bearer ' + TOKEN } });
+
+const map = L.map('map').setView([17.3850, 78.4867], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: 'OpenStreetMap'
+}).addTo(map);
+
+let historyData = [], playIndex = 0, playTimer = null, isPlaying = false;
+let routeLine = null, playMarker = null, startMarker = null, endMarker = null;
+
+flatpickr('#fromDt', { enableTime: true, dateFormat: 'Y-m-d H:i', defaultDate: new Date(Date.now()-3600000) });
+flatpickr('#toDt',   { enableTime: true, dateFormat: 'Y-m-d H:i', defaultDate: new Date() });
+
+const urlParams = new URLSearchParams(window.location.search);
+
+async function loadVehicles() {
+    const j   = await (await API('/api/vehicles')).json();
+    const sel = document.getElementById('hVehicle');
+    (j.data||[]).forEach(v => {
+        const vno = v.vehicleNo || v.vehicle_no || v.id;
+        sel.innerHTML += `<option value="${v.id}">${vno}</option>`;
+    });
+    if (urlParams.get('id')) sel.value = urlParams.get('id');
+}
+
+async function loadHistory() {
+    const vehicleId = document.getElementById('hVehicle').value;
+    const from      = document.getElementById('fromDt').value;
+    const to        = document.getElementById('toDt').value;
+    if (!vehicleId||!from||!to) { alert('Please select vehicle and date range'); return; }
+
+    stopHistory();
+    const j = await (await API(`/api/history?vehicle_id=${vehicleId}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)).json();
+    historyData = (j.data||[]).filter(p => p.latitude && p.longitude);
+
+    if (!historyData.length) { alert('No data found for this range.'); return; }
+    drawRoute();
+    document.getElementById('infoPanel').style.display   = '';
+    document.getElementById('playbackBar').style.display = '';
+    document.getElementById('progressSlider').max        = historyData.length - 1;
+    document.getElementById('tripPoints').textContent    = historyData.length;
+    document.getElementById('tripMaxSpeed').textContent  = Math.max(...historyData.map(p=>p.speed||0)) + ' km/h';
+    seekTo(0);
+}
+
+function drawRoute() {
+    if (routeLine)   map.removeLayer(routeLine);
+    if (startMarker) map.removeLayer(startMarker);
+    if (endMarker)   map.removeLayer(endMarker);
+    if (playMarker)  map.removeLayer(playMarker);
+
+    const path = historyData.map(p => [p.latitude, p.longitude]);
+
+    routeLine = L.polyline(path, { color: '#29abe2', weight: 3, opacity: 0.7 }).addTo(map);
+
+    startMarker = L.circleMarker(path[0], {
+        radius: 8, fillColor: '#28a745', fillOpacity: 1,
+        color: '#fff', weight: 2
+    }).addTo(map).bindPopup('Start');
+
+    endMarker = L.circleMarker(path[path.length-1], {
+        radius: 8, fillColor: '#dc3545', fillOpacity: 1,
+        color: '#fff', weight: 2
+    }).addTo(map).bindPopup('End');
+
+    playMarker = L.circleMarker(path[0], {
+        radius: 10, fillColor: '#ffc107', fillOpacity: 1,
+        color: '#fff', weight: 2
+    }).addTo(map);
+
+    map.fitBounds(routeLine.getBounds(), { padding: [30,30] });
+}
+
+function seekTo(idx) {
+    playIndex = parseInt(idx);
+    const p   = historyData[playIndex];
+    if (!p || !playMarker) return;
+    playMarker.setLatLng([p.latitude, p.longitude]);
+    document.getElementById('progressSlider').value  = playIndex;
+    document.getElementById('tripCurrentPoint').textContent = `${playIndex+1} / ${historyData.length}`;
+    document.getElementById('tripCurrentTime').textContent  = new Date(p.time).toLocaleString('en-IN') + ' | ' + (p.speed||0) + ' km/h';
+}
+
+function playHistory() {
+    if (isPlaying) return;
+    isPlaying = true;
+    document.getElementById('btnPlay').innerHTML = '<i class="ri-pause-fill"></i>';
+    step();
+}
+
+function step() {
+    if (!isPlaying || playIndex >= historyData.length-1) {
+        isPlaying = false;
+        document.getElementById('btnPlay').innerHTML = '<i class="ri-play-fill"></i>';
+        return;
+    }
+    seekTo(playIndex + 1);
+    playTimer = setTimeout(step, parseInt(document.getElementById('playSpeed').value));
+}
+
+function pauseHistory() {
+    isPlaying = false;
+    clearTimeout(playTimer);
+    document.getElementById('btnPlay').innerHTML = '<i class="ri-play-fill"></i>';
+}
+
+function stopHistory() {
+    pauseHistory();
+    playIndex = 0;
+    if (historyData.length) seekTo(0);
+}
+
+loadVehicles();
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+@{ViewData["Title"] = "Speed Report";}
+
+<div class="row"><div class="col-12">
+    <div class="page-title-box d-flex align-items-center justify-content-between">
+        <h4 class="mb-0">Speed Report</h4>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="/">Home</a></li>
+                <li class="breadcrumb-item active">Speed Report</li>
+            </ol>
+        </nav>
+    </div>
+</div></div>
+
+@await Html.PartialAsync("_ReportFilter")
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0">Overspeed Events</h5>
+        <div class="d-flex gap-2 align-items-center">
+            <label style="font-size:12px;">Threshold:</label>
+            <input type="number" id="speedThreshold" value="60" class="form-control form-control-sm" style="width:80px;">
+            <span style="font-size:12px;">km/h</span>
+        </div>
+    </div>
+    <div class="card-body">
+        <div id="reportLoader" class="text-center py-4" style="display:none;">
+            <div class="spinner-border text-primary"></div>
+        </div>
+        <table id="reportTable" class="table table-hover table-bordered table-striped text-center w-100">
+            <thead class="table-secondary">
+                <tr><th>S.No</th><th>Date &amp; Time</th><th>Speed (km/h)</th><th>Heading</th><th>Location</th></tr>
+            </thead>
+            <tbody id="reportBody"><tr><td colspan="5" class="text-muted">Run report to see data</td></tr></tbody>
+        </table>
+    </div>
+</div>
+
+@section Styles {
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet">
+}
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.bootstrap5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.print.min.js"></script>
+    <script src="/js/report-common.js"></script>
+    <script>
+    async function runReport() {
+        const v = document.getElementById('rfVehicle').value;
+        const f = document.getElementById('rfFrom').value;
+        const t = document.getElementById('rfTo').value;
+        const thr = document.getElementById('speedThreshold').value || 60;
+        if (!v||!f||!t) { alert('Select vehicle and date range'); return; }
+
+        showLoader(true);
+        const res  = await API(`/api/reports/speed?vehicle_id=${v}&from=${encodeURIComponent(f)}&to=${encodeURIComponent(t)}&threshold=${thr}`);
+        const json = await res.json();
+        showLoader(false);
+
+        const rows = json.data || [];
+        document.getElementById('reportBody').innerHTML = rows.length
+            ? rows.map((r,i) => `<tr>
+                <td>${i+1}</td>
+                <td>${fmtDt(r.time)}</td>
+                <td><span class="badge bg-danger">${r.speed.toFixed(1)}</span></td>
+                <td>${r.heading}°</td>
+                <td style="font-size:11px;">${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}</td>
+              </tr>`).join('')
+            : '<tr><td colspan="5" class="text-muted">No overspeed events found</td></tr>';
+        initDT();
+    }
+    </script>
+}

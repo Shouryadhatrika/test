@@ -1,0 +1,124 @@
+@{ViewData["Title"] = "Day Summary Report";}
+
+<div class="row"><div class="col-12">
+    <div class="page-title-box d-flex align-items-center justify-content-between">
+        <h4 class="mb-0">Day Summary Report</h4>
+        <nav aria-label="breadcrumb"><ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="/">Home</a></li>
+            <li class="breadcrumb-item active">Day Summary</li>
+        </ol></nav>
+    </div>
+</div></div>
+
+<!-- Filter (date only) -->
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Zone</label>
+                <select id="rfZone" class="form-select form-select-sm" onchange="rfZoneChange()">
+                    <option value="">All Zones</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Police Station</label>
+                <select id="rfPS" class="form-select form-select-sm" onchange="rfPSChange()">
+                    <option value="">All PS</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Vehicle <span class="text-danger">*</span></label>
+                <select id="rfVehicle" class="form-select form-select-sm">
+                    <option value="">Select Vehicle</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Date <span class="text-danger">*</span></label>
+                <input type="text" id="rfDate" class="form-control form-control-sm" placeholder="Select date">
+            </div>
+            <div class="col-md-1">
+                <button class="btn btn-primary btn-sm w-100" onclick="runReport()">
+                    <i class="ri-search-line"></i> Go
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card" id="chartCard" style="display:none;">
+    <div class="card-header"><h5 class="card-title mb-0">Hourly Speed Breakdown</h5></div>
+    <div class="card-body">
+        <div id="dayChart" style="height:320px;"></div>
+    </div>
+</div>
+
+<div class="card mt-3">
+    <div class="card-header"><h5 class="card-title mb-0">Hourly Data Table</h5></div>
+    <div class="card-body">
+        <div id="reportLoader" class="text-center py-4" style="display:none;"><div class="spinner-border text-primary"></div></div>
+        <table id="reportTable" class="table table-hover table-bordered table-striped text-center w-100">
+            <thead class="table-secondary">
+                <tr><th>Hour</th><th>Max Speed</th><th>Avg Speed</th><th>Ignition ON</th><th>Ignition OFF</th></tr>
+            </thead>
+            <tbody id="reportBody"><tr><td colspan="5" class="text-muted">Run report to see data</td></tr></tbody>
+        </table>
+    </div>
+</div>
+
+@section Styles {
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/apexcharts@3.41.0/dist/apexcharts.css" rel="stylesheet">
+}
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.41.0/dist/apexcharts.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.bootstrap5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
+    <script src="/js/report-common.js"></script>
+    <script>
+    flatpickr('#rfDate', { dateFormat: 'Y-m-d', defaultDate: new Date() });
+
+    async function runReport() {
+        const v = document.getElementById('rfVehicle').value;
+        const d = document.getElementById('rfDate').value;
+        if (!v||!d) { alert('Select vehicle and date'); return; }
+
+        showLoader(true);
+        const res  = await API(`/api/reports/day-summary?vehicle_id=${v}&date=${d}`);
+        const json = await res.json();
+        showLoader(false);
+
+        const rows = json.data || [];
+        document.getElementById('reportBody').innerHTML = rows.length
+            ? rows.map(r => `<tr>
+                <td>${new Date(r.hour).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</td>
+                <td>${r.maxSpeed||0}</td><td>${r.avgSpeed||0}</td>
+                <td>${r.ignitionOnPings||0}</td><td>${r.ignitionOffPings||0}</td>
+              </tr>`).join('')
+            : '<tr><td colspan="5" class="text-muted">No data</td></tr>';
+        initDT();
+
+        if (rows.length) {
+            document.getElementById('chartCard').style.display = '';
+            document.getElementById('dayChart').innerHTML = '';
+            new ApexCharts(document.getElementById('dayChart'), {
+                series: [
+                    { name: 'Max Speed', data: rows.map(r => r.maxSpeed||0) },
+                    { name: 'Avg Speed', data: rows.map(r => r.avgSpeed||0) }
+                ],
+                chart: { type: 'line', height: 320 },
+                stroke: { curve: 'smooth', width: 2 },
+                xaxis: { categories: rows.map(r => new Date(r.hour).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})) },
+                colors: ['#dc3545','#29abe2'],
+                yaxis: { title: { text: 'km/h' } }
+            }).render();
+        }
+    }
+    </script>
+}

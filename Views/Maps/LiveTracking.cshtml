@@ -1,0 +1,221 @@
+@{
+    ViewData["Title"] = "Live Tracking";
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Live Vehicle Tracking</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
+    <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
+    <link href="/css/app.css" rel="stylesheet">
+    <style>
+        body,html{margin:0;padding:0;height:100%;overflow:hidden;}
+        #map{position:absolute;top:0;bottom:0;left:320px;width:calc(100% - 320px);z-index:1;}
+        #sidebar{position:absolute;top:0;left:0;width:320px;height:100%;background:#fff;z-index:10;border-right:2px solid #eee;display:flex;flex-direction:column;}
+        .info-card{background:#f8f9fa;border-radius:8px;padding:10px 12px;margin:6px 8px;font-size:13px;}
+        .info-card .label{color:#888;font-size:10px;text-transform:uppercase;font-weight:600;}
+        .info-card .value{font-weight:700;font-size:15px;margin-top:2px;}
+        .status-badge{padding:3px 12px;border-radius:20px;font-weight:700;font-size:12px;display:inline-block;}
+    </style>
+</head>
+<body>
+<div id="sidebar">
+    <div style="padding:10px;border-bottom:1px solid #ddd;background:#fff;">
+        <div class="d-flex align-items-center justify-content-between">
+            <a href="/Maps/LiveStatus" class="btn btn-sm btn-outline-secondary">
+                <i class="ri-arrow-left-line"></i> Back
+            </a>
+            <strong style="color:#29abe2;">Live Tracking</strong>
+        </div>
+    </div>
+    <div style="overflow-y:auto;flex:1;padding:4px 0;">
+        <div class="px-2 pt-2">
+            <select id="vehicleSelect" class="form-select form-select-sm" onchange="selectVehicle()">
+                <option value="">Select Vehicle...</option>
+            </select>
+        </div>
+        <div class="info-card">
+            <div class="label">Vehicle No</div>
+            <div class="value" id="infoVehicleNo">-</div>
+        </div>
+        <div class="info-card">
+            <div class="label">Police Station</div>
+            <div class="value" id="infoPsName" style="font-size:13px;">-</div>
+        </div>
+        <div class="row g-1 mx-1">
+            <div class="col-6">
+                <div class="info-card text-center">
+                    <div class="label">Status</div>
+                    <div id="infoStatus" class="mt-1"><span class="status-badge" style="background:#e2e3e5;color:#383d41;">-</span></div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="info-card text-center">
+                    <div class="label">Ignition</div>
+                    <div class="value" id="infoIgnition">-</div>
+                </div>
+            </div>
+        </div>
+        <div class="row g-1 mx-1">
+            <div class="col-6">
+                <div class="info-card text-center">
+                    <div class="label">Speed</div>
+                    <div class="value" id="infoSpeed">0 <small style="font-size:11px;">km/h</small></div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="info-card text-center">
+                    <div class="label">Heading</div>
+                    <div class="value" id="infoHeading">0°</div>
+                </div>
+            </div>
+        </div>
+        <div class="info-card">
+            <div class="label">Last Updated</div>
+            <div id="infoUpdated" style="font-size:12px;">-</div>
+        </div>
+        <div class="info-card">
+            <div class="label">Coordinates</div>
+            <div id="infoCoords" style="font-size:12px;">-</div>
+        </div>
+        <div class="px-2 mt-1">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="showPath" checked onchange="togglePath()">
+                <label class="form-check-label" style="font-size:12px;">Show travel path</label>
+            </div>
+        </div>
+        <div class="px-2 mt-2">
+            <button class="btn btn-sm btn-outline-primary w-100 mb-1" onclick="centerOnVehicle()">
+                <i class="ri-focus-3-line"></i> Center on Vehicle
+            </button>
+            <a id="historyLink" href="/Maps/History" class="btn btn-sm btn-outline-secondary w-100">
+                <i class="ri-history-line"></i> View History
+            </a>
+        </div>
+    </div>
+</div>
+<div id="map"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@7.0.0/dist/browser/signalr.min.js"></script>
+<script>
+const TOKEN = localStorage.getItem('jwt');
+const API   = url => fetch(url, { headers: { 'Authorization': 'Bearer ' + TOKEN } });
+
+const map = L.map('map').setView([17.3850, 78.4867], 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: 'OpenStreetMap'
+}).addTo(map);
+
+let vehicleMarker = null;
+let pathLine      = null;
+let pathCoords    = [];
+let currentId     = null;
+
+const COLORS = { Running:'#28a745', Idle:'#ffc107', Stop:'#dc3545', NoSignal:'#6c757d' };
+
+function getIcon(status) {
+    const c = COLORS[status] || '#6c757d';
+    return L.divIcon({
+        html: `<div style="width:20px;height:20px;border-radius:50%;background:${c};border:3px solid white;box-shadow:0 0 6px rgba(0,0,0,.5);"></div>`,
+        className: '', iconSize: [20,20], iconAnchor: [10,10]
+    });
+}
+
+const urlParams = new URLSearchParams(window.location.search);
+const initId    = urlParams.get('id');
+
+async function loadVehicles() {
+    const j   = await (await API('/api/vehicles')).json();
+    const sel = document.getElementById('vehicleSelect');
+    (j.data||[]).forEach(v => {
+        const vno = v.vehicleNo || v.vehicle_no || v.id;
+        sel.innerHTML += `<option value="${v.id}">${vno}</option>`;
+    });
+    if (initId) { sel.value = initId; selectVehicle(); }
+}
+
+async function selectVehicle() {
+    const id = document.getElementById('vehicleSelect').value;
+    if (!id) return;
+    currentId  = parseInt(id);
+    pathCoords = [];
+    if (pathLine) { map.removeLayer(pathLine); pathLine = null; }
+    document.getElementById('historyLink').href = `/Maps/History?id=${id}`;
+
+    const j = await (await API(`/api/live/${id}`)).json();
+    if (j.data) updateInfo(j.data);
+}
+
+function updateInfo(d) {
+    const vno = d.vehicleNo || d.vehicle_no || '-';
+    const ps  = d.psName    || d.ps_name    || '-';
+    document.getElementById('infoVehicleNo').textContent = vno;
+    document.getElementById('infoPsName').textContent    = ps;
+    document.getElementById('infoSpeed').innerHTML       = `${d.speed||0} <small style="font-size:11px;">km/h</small>`;
+    document.getElementById('infoHeading').textContent   = `${d.heading||0}°`;
+    document.getElementById('infoIgnition').textContent  = d.ignition ? '🟢 ON' : '🔴 OFF';
+    document.getElementById('infoUpdated').textContent   = d.updatedAt
+        ? new Date(d.updatedAt).toLocaleString('en-IN') : '-';
+
+    const lat = d.latitude, lng = d.longitude;
+    document.getElementById('infoCoords').textContent = lat
+        ? `${lat.toFixed(6)}, ${lng.toFixed(6)}` : '-';
+
+    const color = COLORS[d.status] || '#6c757d';
+    document.getElementById('infoStatus').innerHTML =
+        `<span class="status-badge" style="background:${color}20;color:${color};">${d.status}</span>`;
+
+    if (!lat || !lng) return;
+
+    if (!vehicleMarker) {
+        vehicleMarker = L.marker([lat, lng], { icon: getIcon(d.status) })
+            .addTo(map)
+            .bindPopup(`<b>${vno}</b><br>${d.status}`);
+        map.setView([lat, lng], 15);
+    } else {
+        vehicleMarker.setLatLng([lat, lng]);
+        vehicleMarker.setIcon(getIcon(d.status));
+    }
+
+    pathCoords.push([lat, lng]);
+    if (pathCoords.length > 500) pathCoords.shift();
+
+    if (document.getElementById('showPath').checked) {
+        if (pathLine) map.removeLayer(pathLine);
+        pathLine = L.polyline(pathCoords, { color: '#29abe2', weight: 3 }).addTo(map);
+    }
+}
+
+function centerOnVehicle() {
+    if (vehicleMarker) map.setView(vehicleMarker.getLatLng(), 16);
+}
+
+function togglePath() {
+    const show = document.getElementById('showPath').checked;
+    if (!show && pathLine) { map.removeLayer(pathLine); pathLine = null; }
+    else if (show && pathCoords.length) {
+        pathLine = L.polyline(pathCoords, { color: '#29abe2', weight: 3 }).addTo(map);
+    }
+}
+
+// SignalR
+const conn = new signalR.HubConnectionBuilder()
+    .withUrl('/trackinghub').withAutomaticReconnect().build();
+
+conn.on('LocationUpdate', data => {
+    if (currentId && data.vehicleId === currentId) updateInfo(data);
+});
+
+conn.start().then(() => {
+    if (currentId) conn.invoke('SubscribeVehicle', currentId);
+}).catch(console.error);
+
+loadVehicles();
+</script>
+</body>
+</html>
