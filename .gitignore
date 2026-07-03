@@ -1,0 +1,9 @@
+bin/
+obj/
+*.user
+.vs/
+appsettings.Production.json
+appsettings.*.local.json
+.env
+logs/
+node_modules/

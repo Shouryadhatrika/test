@@ -4,6 +4,7 @@ namespace GpsTracking.Controllers;
 
 public class DashboardController : Controller
 {
+    [HttpGet]
     [Route("/")]
     [Route("/Dashboard")]
     public IActionResult Index() => View();
@@ -11,32 +12,34 @@ public class DashboardController : Controller
 
 public class MapsController : Controller
 {
-    public IActionResult LiveStatus()   => View();
-    public IActionResult LiveTracking() => View();
-    public IActionResult History()      => View();
+    [HttpGet] public IActionResult LiveStatus()   => View();
+    [HttpGet] public IActionResult LiveTracking() => View();
+    [HttpGet] public IActionResult History()      => View();
 }
 
 public class ReportViewController : Controller
 {
-    public IActionResult Speed()          => View();
-    public IActionResult Stoppage()       => View();
-    public IActionResult Idle()           => View();
-    public IActionResult Distance()       => View();
-    public IActionResult Geofence()       => View();
-    public IActionResult MovementDetail() => View();
-    public IActionResult Events()         => View();
-    public IActionResult Performance()    => View();
-    public IActionResult DaySummary()     => View();
-    public IActionResult MonthSummary()   => View();
+    [HttpGet] public IActionResult Speed()          => View();
+    [HttpGet] public IActionResult Stoppage()       => View();
+    [HttpGet] public IActionResult Idle()           => View();
+    [HttpGet] public IActionResult Distance()       => View();
+    [HttpGet] public IActionResult Geofence()       => View();
+    [HttpGet] public IActionResult MovementDetail() => View();
+    [HttpGet] public IActionResult Events()         => View();
+    [HttpGet] public IActionResult Performance()    => View();
+    [HttpGet] public IActionResult DaySummary()     => View();
+    [HttpGet] public IActionResult MonthSummary()   => View();
 }
 
 public class QuickViewController : Controller
 {
+    [HttpGet]
     public IActionResult Index() => View();
 }
 
 public class AccountController : Controller
 {
+    [HttpGet]
     public IActionResult Login() => View();
 
     [HttpPost]
@@ -49,6 +52,7 @@ public class AccountController : Controller
 
 [ApiController]
 [Route("api/maps")]
+[Microsoft.AspNetCore.Authorization.Authorize]
 public class MapsApiController : ControllerBase
 {
     private readonly IConfiguration _config;

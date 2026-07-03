@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace GpsTracking.Hubs;
 
+[Authorize]
 public class TrackingHub : Hub
 {
     private readonly ILogger<TrackingHub> _logger;

@@ -1,0 +1,142 @@
+@{
+    ViewData["Title"] = "Day-Hour Split Report";
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="page-title-box d-flex align-items-center justify-content-between">
+            <h4 class="mb-0">Day-Hour Split Report</h4>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-0">
+                    <li class="breadcrumb-item"><a href="/">Home</a></li>
+                    <li class="breadcrumb-item active">Day-Hour Split</li>
+                </ol>
+            </nav>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_ReportFilter")
+
+<div class="card mt-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0">Trip Breakdown</h5>
+        <div class="d-flex gap-2">
+            <button class="btn btn-success btn-sm" onclick="exportExcel()">
+                <i class="ri-file-excel-2-line"></i> Excel
+            </button>
+            <button class="btn btn-danger btn-sm" onclick="exportPDF()">
+                <i class="ri-file-pdf-2-line"></i> PDF
+            </button>
+        </div>
+    </div>
+    <div class="card-body">
+        <div id="reportLoader" class="text-center py-4" style="display:none;">
+            <div class="spinner-border text-primary"></div>
+        </div>
+        <table id="reportTable" class="table table-hover table-bordered table-striped text-center w-100">
+            <thead class="table-secondary">
+                <tr>
+                    <th>S.No</th>
+                    <th>Vehicle No</th>
+                    <th>Station</th>
+                    <th>Start Time</th>
+                    <th>End Time</th>
+                    <th>Max Speed</th>
+                    <th>Distance (km)</th>
+                    <th>Pings</th>
+                    <th>Start Location</th>
+                    <th>End Location</th>
+                </tr>
+            </thead>
+            <tbody id="reportBody">
+                <tr><td colspan="10" class="text-muted">Run report to see data</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Styles {
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet">
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.bootstrap5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
+    <script src="/js/report-common.js"></script>
+    <script>
+    // Date picker for single day
+    flatpickr('#rfFrom', { 
+        dateFormat: 'Y-m-d', 
+        defaultDate: new Date(),
+        maxDate: new Date()
+    });
+    flatpickr('#rfTo', { 
+        dateFormat: 'Y-m-d', 
+        defaultDate: new Date(),
+        maxDate: new Date()
+    });
+
+    // Update to use date only (not datetime)
+    document.addEventListener('DOMContentLoaded', function() {
+        const fromInput = document.getElementById('rfFrom');
+        const toInput = document.getElementById('rfTo');
+        if (fromInput) {
+            fromInput.type = 'text';
+            fromInput.placeholder = 'Select date';
+            fromInput.className = 'form-control form-control-sm';
+        }
+        if (toInput) {
+            toInput.type = 'text';
+            toInput.placeholder = 'Select date';
+            toInput.className = 'form-control form-control-sm';
+            toInput.style.display = 'none';
+        }
+        // Add note that only one day is needed
+        const note = document.createElement('div');
+        note.className = 'col-md-12 mt-1';
+        note.innerHTML = '<small class="text-muted">Data can be viewed for a maximum of one day only.</small>';
+        const parentRow = document.querySelector('.row.g-2');
+        if (parentRow) parentRow.appendChild(note);
+    });
+
+    async function runReport() {
+        const vehicleId = document.getElementById('rfVehicle').value;
+        const date = document.getElementById('rfFrom').value;
+        
+        if (!vehicleId || !date) { alert('Select vehicle and date'); return; }
+
+        showLoader(true);
+        const res = await API(`/api/reports/day-hour-split?vehicle_id=${vehicleId}&date=${date}`);
+        const json = await res.json();
+        showLoader(false);
+
+        const rows = json.data || [];
+        document.getElementById('reportBody').innerHTML = rows.length
+            ? rows.map((r, i) => `<tr>
+                <td>${i+1}</td>
+                <td>${r.vehicleIds}</td>
+                <td>${r.policeStation || '-'}</td>
+                <td>${new Date(r.startTime).toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit'})}</td>
+                <td>${new Date(r.endTime).toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit'})}</td>
+                <td><span class="badge bg-${r.maxSpeed > 60 ? 'danger' : r.maxSpeed > 40 ? 'warning' : 'success'}">${r.maxSpeed||0}</span></td>
+                <td>${r.distance ? r.distance.toFixed(2) : 0}</td>
+                <td>${r.totalPings||0}</td>
+                <td style="font-size:11px;">${r.startLocation || '-'}</td>
+                <td style="font-size:11px;">${r.endLocation || '-'}</td>
+            </tr>`).join('')
+            : '<tr><td colspan="10" class="text-muted">No data found for this date</td></tr>';
+        initDT();
+    }
+
+    // Override runReport from _ReportFilter
+    window.runReport = runReport;
+    </script>
+}

@@ -1,0 +1,152 @@
+@{
+    ViewData["Title"] = "Month-Day Split Report";
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="page-title-box d-flex align-items-center justify-content-between">
+            <h4 class="mb-0">Month-Day Split Report</h4>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-0">
+                    <li class="breadcrumb-item"><a href="/">Home</a></li>
+                    <li class="breadcrumb-item active">Month-Day Split</li>
+                </ol>
+            </nav>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_ReportFilter")
+
+<div class="card mt-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0">Daily Breakdown</h5>
+        <div class="d-flex gap-2">
+            <button class="btn btn-success btn-sm" onclick="exportExcel()">
+                <i class="ri-file-excel-2-line"></i> Excel
+            </button>
+            <button class="btn btn-danger btn-sm" onclick="exportPDF()">
+                <i class="ri-file-pdf-2-line"></i> PDF
+            </button>
+        </div>
+    </div>
+    <div class="card-body">
+        <div id="reportLoader" class="text-center py-4" style="display:none;">
+            <div class="spinner-border text-primary"></div>
+        </div>
+        <table id="reportTable" class="table table-hover table-bordered table-striped text-center w-100">
+            <thead class="table-secondary">
+                <tr>
+                    <th>S.No</th>
+                    <th>Date</th>
+                    <th>Vehicle No</th>
+                    <th>Start Time</th>
+                    <th>End Time</th>
+                    <th>Work (pings)</th>
+                    <th>Idle (pings)</th>
+                    <th>Stop (pings)</th>
+                    <th>No Signal</th>
+                    <th>Max Speed</th>
+                    <th>Min Speed</th>
+                    <th>Avg Speed</th>
+                    <th>Distance (km)</th>
+                </tr>
+            </thead>
+            <tbody id="reportBody">
+                <tr><td colspan="13" class="text-muted">Run report to see data</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Styles {
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.bootstrap5.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet">
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.bootstrap5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
+    <script src="/js/report-common.js"></script>
+    <script>
+    // Month dropdown (last 5 months)
+    const monthNames = ['January','February','March','April','May','June',
+                        'July','August','September','October','November','December'];
+    const today = new Date();
+    const monthSelect = document.createElement('select');
+    monthSelect.id = 'monthSelect';
+    monthSelect.className = 'form-select form-select-sm d-inline-block';
+    monthSelect.style.width = '180px';
+    
+    for (let i = 0; i < 5; i++) {
+        const d = new Date(today.getFullYear(), today.getMonth() - i);
+        const opt = document.createElement('option');
+        opt.value = d.getMonth() + 1;
+        opt.textContent = monthNames[d.getMonth()] + ' ' + d.getFullYear();
+        monthSelect.appendChild(opt);
+    }
+    
+    // Insert month selector next to vehicle dropdown
+    document.addEventListener('DOMContentLoaded', function() {
+        const vehicleSelect = document.getElementById('rfVehicle');
+        const parent = vehicleSelect?.parentElement;
+        if (parent) {
+            const label = parent.querySelector('label');
+            if (label) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'col-md-2';
+                wrapper.innerHTML = `
+                    <label class="form-label mb-1" style="font-size:12px;font-weight:600;">
+                        Month <span class="text-danger">*</span>
+                    </label>
+                    ${monthSelect.outerHTML}
+                `;
+                parent.after(wrapper);
+                document.getElementById('monthSelect').value = today.getMonth() + 1;
+            }
+        }
+    });
+
+    async function runReport() {
+        const vehicleId = document.getElementById('rfVehicle').value;
+        const month = document.getElementById('monthSelect')?.value || (new Date().getMonth() + 1);
+        const year = new Date().getFullYear();
+        
+        if (!vehicleId) { alert('Select vehicle'); return; }
+
+        showLoader(true);
+        const res = await API(`/api/reports/month-day-split?vehicle_id=${vehicleId}&month=${month}&year=${year}`);
+        const json = await res.json();
+        showLoader(false);
+
+        const rows = json.data || [];
+        document.getElementById('reportBody').innerHTML = rows.length
+            ? rows.map((r, i) => `<tr>
+                <td>${i+1}</td>
+                <td>${new Date(r.date).toLocaleDateString('en-IN')}</td>
+                <td>${r.vehicleIds}</td>
+                <td>${r.starttime ? new Date(r.starttime).toLocaleTimeString('en-IN') : '-'}</td>
+                <td>${r.endtime ? new Date(r.endtime).toLocaleTimeString('en-IN') : '-'}</td>
+                <td>${r.workDuration||0}</td>
+                <td>${r.idleDuration||0}</td>
+                <td>${r.stopDuration||0}</td>
+                <td>${r.noSignalDuration||0}</td>
+                <td>${r.maxSpeed||0}</td>
+                <td>${r.minSpeed||0}</td>
+                <td>${r.avgSpeed||0}</td>
+                <td>${r.distance||0}</td>
+            </tr>`).join('')
+            : '<tr><td colspan="13" class="text-muted">No data</td></tr>';
+        initDT();
+    }
+
+    // Override runReport from _ReportFilter to call our version
+    window.runReport = runReport;
+    </script>
+}
